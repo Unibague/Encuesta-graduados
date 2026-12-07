@@ -85,9 +85,13 @@ function consultarElegibilidadGraduadoSiga(string $identificationNumber): object
         static fn ($value): bool => trim((string) $value) !== ''
     )) > 0;
 
+    // FIX: Los egresados tienen status=0 pero SÍ devuelven datos válidos en la segunda consulta
+    // Si la segunda consulta trae datos válidos (nombre, apellidos, etc.), la persona ES elegible
+    $isEligible = $eligibleByStatus || $hasGraduateData;
+
     return (object) [
         'available' => $successfulQueries > 0,
-        'eligible' => $eligibleByStatus || $hasGraduateData,
+        'eligible' => $isEligible,
         'graduated' => $graduated,
         'data' => $graduateData,
         'error' => implode(' | ', array_filter($errors)),

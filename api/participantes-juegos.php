@@ -9,10 +9,9 @@ header('Cache-Control: no-cache');
 
 $anioActivo = obtenerAnioEncuentroActivo();
 
-/* Nombres confirmados: la hoja dedicada a los juegos (spreadsheet aparte,
-   sin límite de cupo) es la fuente principal; si falla, se usa la base de
-   datos (graduados confirmados + acompañantes) como respaldo. */
-$nombres = obtenerParticipantesJuegosSheet();
+/* Pueden jugar los graduados que confirmaron asistencia al Encuentro del año
+   activo y sus acompañantes registrados (antes se leía de un Google Sheet). */
+$nombres = [];
 
 $dbDisponible = false;
 $db = null;
@@ -24,35 +23,31 @@ try {
     error_log('[participantes-juegos] BD no disponible: ' . $e->getMessage());
 }
 
-if ($nombres === null) {
-    $nombres = [];
+if ($dbDisponible) {
+    try {
+        $filas = $db->makeQuery("
+            SELECT nombres, apellidos FROM encuentro_2026
+            WHERE asistencia = 'si' AND encuentro_anio = $anioActivo
+        ")->fetch_all(MYSQLI_ASSOC);
 
-    if ($dbDisponible) {
-        try {
-            $filas = $db->makeQuery("
-                SELECT nombres, apellidos FROM encuentro_2026
-                WHERE asistencia = 'si' AND encuentro_anio = $anioActivo
-            ")->fetch_all(MYSQLI_ASSOC);
-
-            foreach ($filas as $fila) {
-                $nombres[] = trim($fila['nombres'] . ' ' . $fila['apellidos']);
-            }
-        } catch (Throwable $e) {
-            error_log('[participantes-juegos] Error consultando graduados en BD: ' . $e->getMessage());
+        foreach ($filas as $fila) {
+            $nombres[] = trim($fila['nombres'] . ' ' . $fila['apellidos']);
         }
+    } catch (Throwable $e) {
+        error_log('[participantes-juegos] Error consultando graduados en BD: ' . $e->getMessage());
+    }
 
-        try {
-            $filasAcom = $db->makeQuery("
-                SELECT nombres, apellidos FROM registroacom_2026
-                WHERE encuentro_anio = $anioActivo
-            ")->fetch_all(MYSQLI_ASSOC);
+    try {
+        $filasAcom = $db->makeQuery("
+            SELECT nombres, apellidos FROM registroacom_2026
+            WHERE encuentro_anio = $anioActivo
+        ")->fetch_all(MYSQLI_ASSOC);
 
-            foreach ($filasAcom as $fila) {
-                $nombres[] = trim($fila['nombres'] . ' ' . $fila['apellidos']);
-            }
-        } catch (Throwable $e) {
-            error_log('[participantes-juegos] Error consultando acompañantes en BD: ' . $e->getMessage());
+        foreach ($filasAcom as $fila) {
+            $nombres[] = trim($fila['nombres'] . ' ' . $fila['apellidos']);
         }
+    } catch (Throwable $e) {
+        error_log('[participantes-juegos] Error consultando acompañantes en BD: ' . $e->getMessage());
     }
 }
 

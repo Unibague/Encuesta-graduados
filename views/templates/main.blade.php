@@ -403,9 +403,23 @@
                         </li>
 
                         <li class="nav-item">
+                            <a class="nav-link {{ basename($_SERVER['PHP_SELF']) === 'graduados_habilitados.php' ? 'active' : '' }}"
+                               href="/graduados_habilitados.php">
+                                Habilitar graduados
+                            </a>
+                        </li>
+
+                        <li class="nav-item">
                             <a class="nav-link {{ basename($_SERVER['PHP_SELF']) === 'encuentro_resultados.php' ? 'active' : '' }}"
                                href="/encuentro_resultados.php">
                                 Encuentro graduados
+                            </a>
+                        </li>
+
+                        <li class="nav-item">
+                            <a class="nav-link {{ basename($_SERVER['PHP_SELF']) === 'encuentro_habilitados.php' ? 'active' : '' }}"
+                               href="/encuentro_habilitados.php">
+                                Habilitar encuentro graduados
                             </a>
                         </li>
 

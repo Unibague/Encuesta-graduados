@@ -1,66 +1,44 @@
 <?php
 
+use Ospina\EasySQL\EasySQL;
+
 /**
- * Lista manual de graduados ("IngresoGraduados" en Google Sheets). El
- * administrador la usa para agregar, a mano, a las personas que valida como
- * graduados o egresados pero que ni SIGA ni el endpoint alterno reconocen.
- * Esta funcion solo consulta esa hoja; el registro en ella lo hace el
- * administrador directamente en Google Sheets.
+ * Listas manuales de graduados habilitados (tabla graduados_habilitados).
+ * El administrador agrega ahi a las personas que valida como graduados o
+ * egresados pero que ni SIGA ni el endpoint alterno reconocen. Hay dos listas
+ * independientes, segun la columna tipo:
+ *   - actualizacion: encuesta de actualizacion de datos (/graduados_habilitados.php)
+ *   - encuentro:     registro al Encuentro de graduados (/encuentro_habilitados.php)
+ * Reemplazan las antiguas hojas de Google Sheets.
  */
-function consultarListaManualGraduados(
-    string $identificationNumber,
-    string $spreadsheetId = '1D7lXrJadn6m7KJH10vHYxrvs5FqQr194s4jFccxPaoA'
-): object {
-    $targetGid = 0;
+const TIPOS_LISTA_HABILITADOS = ['actualizacion', 'encuentro'];
 
+function consultarListaManualGraduados(string $identificationNumber, string $tipo): object
+{
     try {
-        $client = new Google_Client();
-        $client->setAuthConfig(listaManualGraduadosCredentialsPath());
-        $client->addScope(Google_Service_Sheets::SPREADSHEETS_READONLY);
+        $db = new EasySQL('encuesta_graduados', getenv('ENVIRONMENT'));
+        crearTablaGraduadosHabilitados($db);
 
-        $service = new Google_Service_Sheets($client);
-        $spreadsheet = $service->spreadsheets->get($spreadsheetId);
-        $sheetName = null;
+        $cedula = preg_replace('/\D+/', '', $identificationNumber);
+        $tipo = normalizarTipoListaHabilitados($tipo);
+        $row = $db->makeQuery("
+            SELECT nombre FROM graduados_habilitados
+            WHERE cedula = '$cedula' AND tipo = '$tipo'
+            LIMIT 1
+        ")->fetch_assoc();
 
-        foreach ($spreadsheet->getSheets() as $sheet) {
-            if ((int) $sheet->getProperties()->getSheetId() === $targetGid) {
-                $sheetName = $sheet->getProperties()->getTitle();
-                break;
-            }
+        if (!$row) {
+            return (object) ['available' => true, 'eligible' => false, 'data' => [], 'error' => ''];
         }
 
-        if (!$sheetName) {
-            return (object) [
-                'available' => false,
-                'eligible' => false,
-                'data' => [],
-                'error' => "No se encontró la hoja con gid={$targetGid}",
-            ];
-        }
-
-        $response = $service->spreadsheets_values->get($spreadsheetId, "{$sheetName}!A1:Z");
-        $filas = $response->getValues() ?? [];
-
-        foreach ($filas as $i => $fila) {
-            if ($i === 0) continue; // encabezado
-
-            // La cedula puede estar en cualquier columna de la fila.
-            $celdas = array_map(fn ($celda) => preg_replace('/\D+/', '', (string) $celda), $fila);
-            if (in_array($identificationNumber, $celdas, true)) {
-                return (object) [
-                    'available' => true,
-                    'eligible' => true,
-                    // La columna A solo se toma como nombre si no es la cedula.
-                    'data' => $celdas[0] === $identificationNumber
-                        ? []
-                        : array_filter(['nombres' => trim((string) ($fila[0] ?? ''))]),
-                    'error' => '',
-                ];
-            }
-        }
-
-        return (object) ['available' => true, 'eligible' => false, 'data' => [], 'error' => ''];
+        return (object) [
+            'available' => true,
+            'eligible' => true,
+            'data' => array_filter(['nombres' => trim((string) ($row['nombre'] ?? ''))]),
+            'error' => '',
+        ];
     } catch (Throwable $e) {
+        error_log('[graduados_habilitados] Error consultando: ' . $e->getMessage());
         return (object) [
             'available' => false,
             'eligible' => false,
@@ -70,18 +48,32 @@ function consultarListaManualGraduados(
     }
 }
 
-function listaManualGraduadosCredentialsPath(): string
+function normalizarTipoListaHabilitados(string $tipo): string
 {
-    $configuredPath = trim((string) getenv('GOOGLE_CREDENTIALS_PATH'));
+    return in_array($tipo, TIPOS_LISTA_HABILITADOS, true) ? $tipo : 'actualizacion';
+}
 
-    if ($configuredPath !== '' && is_file($configuredPath)) {
-        return $configuredPath;
+function crearTablaGraduadosHabilitados(EasySQL $db): void
+{
+    $db->makeQuery("
+        CREATE TABLE IF NOT EXISTS graduados_habilitados (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            cedula VARCHAR(15) NOT NULL,
+            tipo ENUM('actualizacion','encuentro') NOT NULL DEFAULT 'actualizacion',
+            nombre VARCHAR(255) NULL,
+            agregado_por VARCHAR(100) NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_graduados_habilitados_cedula_tipo (cedula, tipo)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+
+    // Compatibilidad con la primera version de la tabla, que tenia una sola
+    // lista (sin columna tipo) y la cedula como clave unica.
+    $columnaTipo = $db->makeQuery("SHOW COLUMNS FROM graduados_habilitados LIKE 'tipo'")->fetch_assoc();
+    if (!$columnaTipo) {
+        $db->makeQuery("ALTER TABLE graduados_habilitados
+            ADD COLUMN tipo ENUM('actualizacion','encuentro') NOT NULL DEFAULT 'actualizacion' AFTER cedula,
+            DROP INDEX uq_graduados_habilitados_cedula,
+            ADD UNIQUE KEY uq_graduados_habilitados_cedula_tipo (cedula, tipo)");
     }
-
-    $localPath = dirname(__DIR__) . '/credentials.json';
-    if (is_file($localPath)) {
-        return $localPath;
-    }
-
-    throw new RuntimeException('No se encontró el archivo de credenciales de Google Sheets.');
 }

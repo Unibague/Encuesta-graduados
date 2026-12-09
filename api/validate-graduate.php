@@ -20,7 +20,7 @@ if (strlen($cedula) < 6 || strlen($cedula) > 15) {
     exit;
 }
 
-// Misma verificacion del Encuentro: SIGA -> endpoint alterno -> lista manual (Google Sheets).
+// Misma verificacion del Encuentro: SIGA -> endpoint alterno -> lista manual (tabla graduados_habilitados).
 $result = verificarElegibilidadGraduado($cedula);
 if (!$result->eligible && !$result->available) {
     http_response_code(503);

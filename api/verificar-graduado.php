@@ -53,9 +53,10 @@ if ($alterno->eligible) {
     exit;
 }
 
-// Nivel 3: lista manual "IngresoGraduados" en Google Sheets, donde el
-// administrador agrega a mano a quienes valido como graduados.
-$lista = consultarListaManualGraduados($cedula);
+// Nivel 3: lista manual del Encuentro (tabla graduados_habilitados, tipo
+// encuentro), donde el administrador agrega desde /encuentro_habilitados.php
+// a quienes valido.
+$lista = consultarListaManualGraduados($cedula, 'encuentro');
 if ($lista->eligible) {
     verificarGraduadoLog($cedula, 'lista_manual', true, $inicio);
     echo json_encode([

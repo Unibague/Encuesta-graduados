@@ -6,67 +6,36 @@ use Ospina\EasySQL\EasySQL;
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-cache');
 
-$spreadsheetId = '1LockLyDz0texEzDypaRyhqL1uniy4Fpus_FPCPOv2Ec';
-$targetGid     = 1419700379;
-
+/*
+ * Participantes de la ruleta: graduados que asistieron al Encuentro del año
+ * activo, es decir, quienes completaron la encuesta de registro en el evento
+ * (registrograduados). Antes se leia la columna "¿Asistió?" del Google Sheet,
+ * que se marcaba justamente al guardar esa encuesta.
+ */
 try {
-    $client = new Google_Client();
-    $client->setAuthConfig(googleCredentialsPath());
-    $client->addScope(Google_Service_Sheets::SPREADSHEETS_READONLY);
-
-    $service = new Google_Service_Sheets($client);
-
-    // Obtener nombre de la hoja por su gid
-    $spreadsheet = $service->spreadsheets->get($spreadsheetId);
-    $sheetName   = null;
-    foreach ($spreadsheet->getSheets() as $sheet) {
-        if ((int) $sheet->getProperties()->getSheetId() === $targetGid) {
-            $sheetName = $sheet->getProperties()->getTitle();
-            break;
-        }
-    }
-
-    if (!$sheetName) {
-        throw new RuntimeException('Hoja no encontrada en el Sheet.');
-    }
-
-    // Leer columnas A (Nombre) y E (¿Asistió?) desde fila 4 en adelante
-    $response = $service->spreadsheets_values->get(
-        $spreadsheetId,
-        $sheetName . '!A4:E'
-    );
-    $filas = $response->getValues() ?? [];
-
-    $participantes = [];
-    foreach ($filas as $fila) {
-        $nombre  = trim($fila[0] ?? '');
-        $asistio = mb_strtolower(trim($fila[4] ?? ''), 'UTF-8');
-
-        // Solo incluir si columna D dice "sí" o "si"
-        if ($nombre !== '' && in_array($asistio, ['sí', 'si'], true)) {
-            $participantes[] = $nombre;
-        }
-    }
-
-    echo json_encode(['participantes' => $participantes, 'fuente' => 'sheet']);
-
-} catch (Throwable $e) {
-    // Fallback: leer de la base de datos (registrados con asistencia = 'si')
-    error_log('[participantes-encuentro] Sheets falló: ' . $e->getMessage() . ' — usando BD.');
-
     $db         = new EasySQL('encuesta_graduados', getenv('ENVIRONMENT'));
     $anioActivo = obtenerAnioEncuentroActivo();
-    $result     = $db->makeQuery("
-        SELECT nombres, apellidos
-        FROM encuentro_2026
-        WHERE asistencia = 'si' AND encuentro_anio = $anioActivo
+
+    $result = $db->makeQuery("
+        SELECT name, last_name
+        FROM form_answers
+        WHERE is_deleted = 0
+          AND JSON_UNQUOTE(JSON_EXTRACT(answers, '$._survey_type')) = 'registrograduados'
+          AND COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(answers, '$._encuentro_anio')), ''), '$anioActivo') = '$anioActivo'
         ORDER BY created_at ASC
     ");
 
     $participantes = [];
     while ($row = $result->fetch_assoc()) {
-        $participantes[] = trim($row['nombres'] . ' ' . $row['apellidos']);
+        $nombre = trim(preg_replace('/\s+/', ' ', $row['name'] . ' ' . $row['last_name']));
+        if ($nombre !== '') {
+            $participantes[] = $nombre;
+        }
     }
 
-    echo json_encode(['participantes' => $participantes, 'fuente' => 'bd_fallback']);
+    echo json_encode(['participantes' => array_values(array_unique($participantes))], JSON_UNESCAPED_UNICODE);
+} catch (Throwable $e) {
+    error_log('[participantes-encuentro] Error consultando BD: ' . $e->getMessage());
+    http_response_code(500);
+    echo json_encode(['participantes' => [], 'error' => 'No fue posible consultar los participantes.']);
 }

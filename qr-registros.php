@@ -21,6 +21,12 @@ $forms = [
         'path' => 'registroacom.php',
         'accent' => '#167d68',
     ],
+    [
+        'title' => 'Registro a la rifa',
+        'description' => 'Egresados e invitados: inscríbete para participar en la rifa.',
+        'path' => 'registrorifa.php',
+        'accent' => '#c026a3',
+    ],
 ];
 
 foreach ($forms as &$form) {

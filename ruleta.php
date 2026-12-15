@@ -438,15 +438,12 @@ footer {
     <!-- Header -->
     <div class="header-bar">
         <div class="header-bar-left">
-            <img src="/images/encuentro-2026.png" alt="Encuentro de Graduados 2026" class="header-logo"
-                 onerror="this.style.display='none'">
             <div>
                 <h1>Ruleta de Participantes</h1>
-                <p>Encuentro de Graduados 2026 &nbsp;•&nbsp; 19 de septiembre de 2026</p>
             </div>
         </div>
         <div class="total-box">
-            <div class="lbl">Total de asistentes</div>
+            <div class="lbl">Total de participantes</div>
             <div class="num" id="totalNum">–</div>
         </div>
     </div>

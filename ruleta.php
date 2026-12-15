@@ -205,6 +205,9 @@ canvas#wheel {
     margin-top: -.5rem;
 }
 .btn-reload:hover { border-color: rgba(255,255,255,.4); color: rgba(255,255,255,.75); }
+.wheel-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; margin-top: -.5rem; }
+.wheel-actions .btn-reload { margin-top: 0; }
+.btn-excel { text-decoration: none; display: inline-flex; align-items: center; }
 
 /* ── Ganador actual ── */
 .current-winner {
@@ -455,7 +458,10 @@ footer {
             <canvas id="wheel" width="500" height="500"></canvas>
         </div>
         <button class="btn-spin" id="btnSpin" disabled>Cargando...</button>
-        <button class="btn-reload" onclick="loadParticipants()">↻ Actualizar participantes</button>
+        <div class="wheel-actions">
+            <button class="btn-reload" onclick="loadParticipants()">↻ Actualizar participantes</button>
+            <a class="btn-reload btn-excel" href="/exportar-rifa.php">⬇ Descargar inscritos (Excel)</a>
+        </div>
     </div>
 
     <!-- Ganador actual -->
